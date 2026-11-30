@@ -1,0 +1,71 @@
+plugins {
+    id 'net.fabricmc.fabric-loom-remap' version "${loom_version}"
+    id 'maven-publish'
+}
+
+version = project.mod_version
+group = project.maven_group
+
+// Minecraft does not promise binary compatibility between releases. Build one JAR per
+// target game version rather than claiming that one JAR works everywhere.
+def targetVersion = providers.gradleProperty('mcVersion').orElse(providers.gradleProperty('minecraft_version')).get()
+def supportedTargets = [
+    '1.21.11': [yarn: '1.21.11+build.6', loader: '0.18.4', fabricApi: '0.141.6+1.21.11']
+]
+def target = supportedTargets[targetVersion]
+if (target == null) {
+    throw new GradleException("Unsupported BABT target '${targetVersion}'. Supported build profiles: ${supportedTargets.keySet().join(', ')}. Do not reuse a JAR across Minecraft versions.")
+}
+def yarnVersion = providers.gradleProperty('yarnMappings').orElse(target.yarn).get()
+def loaderVersion = providers.gradleProperty('fabricLoaderVersion').orElse(target.loader).get()
+def fabricApiVersion = providers.gradleProperty('fabricApiVersion').orElse(target.fabricApi).get()
+
+base { archivesName = "bluezeller-abt-mc-${targetVersion}" }
+ext {
+    babtTargetMinecraft = targetVersion
+    babtTargetYarn = yarnVersion
+    babtTargetLoader = loaderVersion
+    babtTargetFabricApi = fabricApiVersion
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${targetVersion}"
+    mappings "net.fabricmc:yarn:${yarnVersion}:v2"
+    modImplementation "net.fabricmc:fabric-loader:${loaderVersion}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${fabricApiVersion}"
+}
+
+tasks.register('printBabtTarget') {
+    group = 'help'
+    description = 'Print the selected BABT Minecraft compatibility target.'
+    doLast {
+        println "BABT target Minecraft: ${targetVersion}"
+        println "Yarn mappings: ${yarnVersion}"
+        println "Fabric Loader: ${loaderVersion}"
+        println "Fabric API: ${fabricApiVersion}"
+        println 'Java toolchain/release: 21'
+    }
+}
+
+processResources {
+    inputs.property 'version', project.version
+    inputs.property 'minecraft_version', targetVersion
+    inputs.property 'fabric_loader_version', loaderVersion
+    inputs.property 'fabric_api_version', fabricApiVersion
+    filesMatching('fabric.mod.json') {
+        expand 'version': project.version,
+               'minecraft_version': targetVersion,
+               'fabric_loader_version': loaderVersion,
+               'fabric_api_version': fabricApiVersion
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    it.options.release = 21
+}
+
+java {
+    withSourcesJar()
+    sourceCompatibility = JavaVersion.VERSION_21
+    targetCompatibility = JavaVersion.VERSION_21
+}
