@@ -34,12 +34,13 @@ import net.minecraft.text.Text;
 import net.minecraft.state.property.Property;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.level.storage.LevelStorage;
+import net.minecraft.util.WorldSavePath;
 import com.google.gson.JsonParser;
 import com.mojang.serialization.JsonOps;
 import net.minecraft.world.Heightmap;
 import net.minecraft.particle.ParticleTypes;
 import net.minecraft.entity.EntityType;
+import net.minecraft.entity.SpawnReason;
 import net.minecraft.entity.decoration.DisplayEntity;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.util.math.MathHelper;
@@ -95,7 +96,7 @@ public class AIWorldBuilder implements ModInitializer {
                 .then(CommandManager.literal("cancel").executes(c -> ENGINE.cancel(c.getSource())))
                 .then(CommandManager.literal("status").executes(c -> ENGINE.status(c.getSource())))
                 .then(CommandManager.literal("speed").then(CommandManager.argument("blocksPerTick", IntegerArgumentType.integer(1,20000)).executes(c -> ENGINE.speed(c.getSource(), IntegerArgumentType.getInteger(c,"blocksPerTick")))))
-                .then(CommandManager.literal("fill").then(CommandManager.argument("from", BlockPosArgumentType.blockPos()).then(CommandManager.argument("to", BlockPosArgumentType.blockPos()).then(CommandManager.argument("block", BlockStateArgumentType.blockState()).executes(c -> {
+                .then(CommandManager.literal("fill").then(CommandManager.argument("from", BlockPosArgumentType.blockPos()).then(CommandManager.argument("to", BlockPosArgumentType.blockPos()).then(CommandManager.argument("block", BlockStateArgumentType.blockState(registryAccess)).executes(c -> {
                     BlockPos a=BlockPosArgumentType.getBlockPos(c,"from"), b=BlockPosArgumentType.getBlockPos(c,"to");
                     BlockStateArgument st=BlockStateArgumentType.getBlockState(c,"block");
                     return ENGINE.queueFill(c.getSource(),a,b,st.getBlockState());
@@ -138,7 +139,7 @@ public class AIWorldBuilder implements ModInitializer {
         private final java.util.List<java.util.UUID> previewEntityIds=new java.util.ArrayList<>();
 
         int aiStatus(ServerCommandSource s){
-            try { if(ai==null) ai=AIPlannerClient.from(s.getServer().getSavePath(LevelStorage.LevelSavePath.ROOT).resolve("babt")); } catch(IOException e) { return error(s,"Could not read AI provider configuration."); }
+            try { if(ai==null) ai=AIPlannerClient.from(s.getServer().getSavePath(WorldSavePath.ROOT).resolve("babt")); } catch(IOException e) { return error(s,"Could not read AI provider configuration."); }
             s.sendFeedback(()->Text.literal(ai.isLocal()?"§aAI planner: local Ollama at "+ai.endpoint()+" (model "+ai.model()+"); no API key required":"§eAI planner: remote "+ai.provider()+" (model "+ai.model()+")"+(ai.configured()?" configured":" - set api_key in BABT config")),false);
             return 1;
         }
@@ -146,14 +147,14 @@ public class AIWorldBuilder implements ModInitializer {
         int createAIPlan(ServerCommandSource s,String text){
             if(text.isBlank()) return error(s,"Description cannot be empty.");
             if(hasPlan&&!paused) return error(s,"A build is running. Pause or cancel it first.");
-            try { if(ai==null) ai=AIPlannerClient.from(s.getServer().getSavePath(LevelStorage.LevelSavePath.ROOT).resolve("babt")); } catch(IOException e) { return error(s,"Could not read AI provider configuration."); }
+            try { if(ai==null) ai=AIPlannerClient.from(s.getServer().getSavePath(WorldSavePath.ROOT).resolve("babt")); } catch(IOException e) { return error(s,"Could not read AI provider configuration."); }
             if(!ai.configured()) return error(s,"Remote AI is selected but no API key is configured. For free local AI, set provider=ollama in babt/ai-provider.properties.");
             ServerCommandSource source=s; MinecraftServer server=s.getServer();
             source.sendFeedback(()->Text.literal("§bBABT: §fSending the description to the configured AI planner..."),false);
             ai.interpret(text.trim()).whenComplete((result,err)->server.execute(()->{
                 if(err!=null){ source.sendError(Text.literal("AI planner failed: "+(err.getCause()!=null?err.getCause().getMessage():err.getMessage()))); return; }
                 prompt=text.trim(); previousPrompt=""; revisions.clear(); revisions.add(prompt); civilizationName="";bannerItem="";bannerData="";bannerPatterns=BannerPatternsComponent.DEFAULT;
-                queueClear(); buildWorld=source.getWorld(); worldKey=buildWorld.getRegistryKey().getValue().toString(); bottomY=buildWorld.getBottomY(); topY=buildWorld.getTopY(); profile=result;
+                queueClear(); buildWorld=source.getWorld(); worldKey=buildWorld.getRegistryKey().getValue().toString(); bottomY=buildWorld.getBottomY(); topY=buildWorld.getTopYInclusive(); profile=result;
                 origin=findBestBuildOrigin(source, profile, text); autoSited=true; hasPlan=true; paused=true; done=0; total=0;
                 ArchitecturePlanner planner=newPlanner();
                 String preflight=preflightBudgetIssue();
@@ -200,7 +201,7 @@ public class AIWorldBuilder implements ModInitializer {
             return rebuild(s,false);
         }
         private int rebuild(ServerCommandSource s,boolean first){
-            queueClear(); clearPreviewEntities(); ServerWorld w=s.getWorld(); buildWorld=w; worldKey=w.getRegistryKey().getValue().toString(); bottomY=w.getBottomY(); topY=w.getTopY(); profile=BuildProfile.interpret(prompt);
+            queueClear(); clearPreviewEntities(); ServerWorld w=s.getWorld(); buildWorld=w; worldKey=w.getRegistryKey().getValue().toString(); bottomY=w.getBottomY(); topY=w.getTopYInclusive(); profile=BuildProfile.interpret(prompt);
             origin=findBestBuildOrigin(s, profile, prompt); autoSited=!origin.equals(blockPosition(s));
             hasPlan=true; paused=true; done=0; total=0; bannerItem=first?"":bannerItem; previewTicksLeft=0;
             ArchitecturePlanner planner=newPlanner();
@@ -223,7 +224,7 @@ public class AIWorldBuilder implements ModInitializer {
             if(!paused) return error(s,"Pause the build before changing its banner or inventory palette.");
             queueClear();
             if(buildWorld==null) { buildWorld=s.getWorld(); worldKey=buildWorld.getRegistryKey().getValue().toString(); }
-            bottomY=buildWorld.getBottomY(); topY=buildWorld.getTopY(); hasPlan=true; paused=true; done=0; total=0;
+            bottomY=buildWorld.getBottomY(); topY=buildWorld.getTopYInclusive(); hasPlan=true; paused=true; done=0; total=0;
             ArchitecturePlanner planner=newPlanner();
             String preflight=preflightBudgetIssue();
             if(preflight!=null){queueClear();hasPlan=false;save(s.getServer());return error(s,preflight);}
@@ -301,7 +302,7 @@ public class AIWorldBuilder implements ModInitializer {
             if(horizontalRadius>4096L)return error(s,"Fill exceeds the supported 8,193-block horizontal span.");
             if(hasPlan && buildWorld!=null && !buildWorld.getRegistryKey().equals(s.getWorld().getRegistryKey()))return error(s,"The active plan belongs to another dimension. Cancel it before creating a fill here.");
             if(!hasPlan) {
-                buildWorld=s.getWorld(); worldKey=buildWorld.getRegistryKey().getValue().toString(); bottomY=buildWorld.getBottomY(); topY=buildWorld.getTopY();
+                buildWorld=s.getWorld(); worldKey=buildWorld.getRegistryKey().getValue().toString(); bottomY=buildWorld.getBottomY(); topY=buildWorld.getTopYInclusive();
                 origin=new BlockPos((int)(((long)a.getX()+b.getX())/2),(int)(((long)a.getY()+b.getY())/2),(int)(((long)a.getZ()+b.getZ())/2));
                 int radius=(int)Math.min(4096,Math.max(Math.max(Math.abs((long)a.getX()-origin.getX()),Math.abs((long)b.getX()-origin.getX())),Math.max(Math.abs((long)a.getZ()-origin.getZ()),Math.abs((long)b.getZ()-origin.getZ()))));
                 profile = new BuildProfile(Math.max(18, radius), 4, "manual fill", false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, 0);
@@ -365,7 +366,7 @@ public class AIWorldBuilder implements ModInitializer {
             int surface = buildWorld.getTopY(Heightmap.Type.MOTION_BLOCKING_NO_LEAVES, x, z);
             int sea = buildWorld.getSeaLevel();
             if (buildWorld.getBlockState(new BlockPos(x, Math.max(buildWorld.getBottomY(), sea - 1), z)).getFluidState().isStill()) {
-                for (int y = Math.min(sea - 1, buildWorld.getTopY() - 1); y >= buildWorld.getBottomY(); y--) {
+                for (int y = Math.min(sea - 1, buildWorld.getTopYInclusive() - 1); y >= buildWorld.getBottomY(); y--) {
                     BlockState state = buildWorld.getBlockState(new BlockPos(x, y, z));
                     if (!state.isAir() && state.getFluidState().isEmpty()) { surface = y + 1; break; }
                 }
@@ -465,7 +466,7 @@ public class AIWorldBuilder implements ModInitializer {
                 if ((index++ % stride) != 0) continue;
                 if (p.state().isAir()) continue;
                 try {
-                    DisplayEntity.BlockDisplayEntity display = EntityType.BLOCK_DISPLAY.create(world);
+                    DisplayEntity.BlockDisplayEntity display = EntityType.BLOCK_DISPLAY.create(world, SpawnReason.COMMAND);
                     if (display == null) continue;
                     BlockPos pos = p.pos();
                     display.refreshPositionAndAngles(pos.getX(), pos.getY(), pos.getZ(), 0f, 0f);
@@ -749,7 +750,7 @@ public class AIWorldBuilder implements ModInitializer {
         private BlockPos blockPosition(ServerCommandSource s){return BlockPos.ofFloored(s.getPosition());}
 
         private Path planSnapshotPath(MinecraftServer server) {
-            return server.getSavePath(LevelStorage.LevelSavePath.ROOT).resolve("babt/plan.bin.gz");
+            return server.getSavePath(WorldSavePath.ROOT).resolve("babt/plan.bin.gz");
         }
 
         /** Persist the exact full plan once at creation. Progress saves store the completed count; restart restores this plan and skips that many queued placements. */
@@ -836,7 +837,7 @@ public class AIWorldBuilder implements ModInitializer {
 
         void save(MinecraftServer server){
             try{
-                Path root=server.getSavePath(LevelStorage.LevelSavePath.ROOT).resolve("babt");Files.createDirectories(root);
+                Path root=server.getSavePath(WorldSavePath.ROOT).resolve("babt");Files.createDirectories(root);
                 Path tmp=root.resolve("state.tmp"), out=root.resolve("state.txt");
                 List<String> lines=new ArrayList<>();lines.add("version=1");lines.add("hasPlan="+hasPlan);lines.add("paused="+paused);lines.add("prompt="+prompt.replace("\n"," "));lines.add("name="+civilizationName.replace("\n"," "));lines.add("banner="+bannerItem);lines.add("bannerData="+bannerData);lines.add("profile="+(profile==null?"":profile.encode()));lines.add("world="+worldKey);lines.add("origin="+origin.getX()+","+origin.getY()+","+origin.getZ());lines.add("done="+done);lines.add("total="+total);lines.add("speed="+speed);lines.add("portalFailures="+portalVerificationFailures);lines.add("palette="+palette.entrySet().stream().map(e -> e.getKey()+"="+e.getValue()).collect(java.util.stream.Collectors.joining(";")));
                 Files.write(tmp,lines,StandardCharsets.UTF_8);Files.move(tmp,out,StandardCopyOption.REPLACE_EXISTING);lastSaveTick=server.getTicks();
@@ -856,7 +857,7 @@ public class AIWorldBuilder implements ModInitializer {
         private void load(MinecraftServer server){
             // Metadata is loaded defensively. New-format saves restore the exact full-plan snapshot;
             // only older saves without a snapshot use deterministic prompt regeneration.
-            try{Path p=server.getSavePath(LevelStorage.LevelSavePath.ROOT).resolve("babt/state.txt");if(!Files.exists(p))return;Map<String,String> m=new HashMap<>();for(String l:Files.readAllLines(p)) {int i=l.indexOf('=');if(i>0)m.put(l.substring(0,i),l.substring(i+1));}if(!Boolean.parseBoolean(m.getOrDefault("hasPlan","false")))return;prompt=m.getOrDefault("prompt","");civilizationName=m.getOrDefault("name","");bannerItem=m.getOrDefault("banner","");bannerData=m.getOrDefault("bannerData","");restoreBannerPatterns(server);worldKey=m.getOrDefault("world",worldKey);String[] o=m.getOrDefault("origin","0,0,0").split(",");if(o.length==3)origin=new BlockPos(Integer.parseInt(o[0]),Integer.parseInt(o[1]),Integer.parseInt(o[2]));profile=m.containsKey("profile")&&!m.get("profile").isBlank()?BuildProfile.decode(m.get("profile")):BuildProfile.interpret(prompt); String savedPalette=m.getOrDefault("palette",""); if(!savedPalette.isBlank()) { for(String entry:savedPalette.split(";")) { if(entry.isBlank()) continue; int eq=entry.lastIndexOf('='); if(eq>0) { try { palette.put(entry.substring(0,eq),Math.max(0,Integer.parseInt(entry.substring(eq+1)))); } catch(NumberFormatException ignored) { palette.put(entry,1); } } else palette.put(entry,1); } } buildWorld=server.getWorld(RegistryKey.of(RegistryKeys.WORLD, Identifier.of(worldKey))); if(buildWorld==null) throw new IOException("saved build dimension is unavailable: "+worldKey); bottomY=buildWorld.getBottomY(); topY=buildWorld.getTopY(); hasPlan=true; paused=true;
+            try{Path p=server.getSavePath(WorldSavePath.ROOT).resolve("babt/state.txt");if(!Files.exists(p))return;Map<String,String> m=new HashMap<>();for(String l:Files.readAllLines(p)) {int i=l.indexOf('=');if(i>0)m.put(l.substring(0,i),l.substring(i+1));}if(!Boolean.parseBoolean(m.getOrDefault("hasPlan","false")))return;prompt=m.getOrDefault("prompt","");civilizationName=m.getOrDefault("name","");bannerItem=m.getOrDefault("banner","");bannerData=m.getOrDefault("bannerData","");restoreBannerPatterns(server);worldKey=m.getOrDefault("world",worldKey);String[] o=m.getOrDefault("origin","0,0,0").split(",");if(o.length==3)origin=new BlockPos(Integer.parseInt(o[0]),Integer.parseInt(o[1]),Integer.parseInt(o[2]));profile=m.containsKey("profile")&&!m.get("profile").isBlank()?BuildProfile.decode(m.get("profile")):BuildProfile.interpret(prompt); String savedPalette=m.getOrDefault("palette",""); if(!savedPalette.isBlank()) { for(String entry:savedPalette.split(";")) { if(entry.isBlank()) continue; int eq=entry.lastIndexOf('='); if(eq>0) { try { palette.put(entry.substring(0,eq),Math.max(0,Integer.parseInt(entry.substring(eq+1)))); } catch(NumberFormatException ignored) { palette.put(entry,1); } } else palette.put(entry,1); } } buildWorld=server.getWorld(RegistryKey.of(RegistryKeys.WORLD, Identifier.of(worldKey))); if(buildWorld==null) throw new IOException("saved build dimension is unavailable: "+worldKey); bottomY=buildWorld.getBottomY(); topY=buildWorld.getTopYInclusive(); hasPlan=true; paused=true;
                 done=Long.parseLong(m.getOrDefault("done","0")); total=Long.parseLong(m.getOrDefault("total","0")); portalVerificationFailures=Integer.parseInt(m.getOrDefault("portalFailures","0"));
                 if(done<total && !prompt.isBlank()) {
                     long savedDone=done, savedTotal=total;
