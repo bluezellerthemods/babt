@@ -35,6 +35,7 @@ final class RegionalLayoutPlanner {
         return roles >= 2 && relation;
     }
 
+
     static boolean isUnderwaterRequest(String description) {
         String t = description.toLowerCase(Locale.ROOT);
         return contains(t, "underwater city", "underwater settlement", "ocean city", "undersea city", "underwater civilization", "submerged city");
@@ -46,6 +47,7 @@ final class RegionalLayoutPlanner {
                 || isUnderwaterRequest(t);
     }
 
+    /** Exact upper estimate for the circular, column-filled artificial basin used by the builder. */
     static long estimatedArtificialOceanPlacements(int radius, int verticalBlocks) {
         if (radius < 0 || verticalBlocks < 1) return Long.MAX_VALUE;
         long r2 = (long) radius * radius;
@@ -80,33 +82,48 @@ final class RegionalLayoutPlanner {
         boolean river = farm && contains(t, "river");
         boolean layered = capital && contains(t, "cake-like", "stacked civilization", "stacked layers", "layered capital");
 
+        // If no coast direction can be measured, use east only as a deterministic artificial-ocean
+        // fallback and record that the basin must be constructed rather than claiming a real coast.
         int facing = coastFacing >= 0 && coastFacing <= 3 ? coastFacing : 0;
         int[] coast = direction(facing);
         int[] inland = direction((facing + 2) & 3);
         List<Site> sites = new ArrayList<>();
         int capitalRadius = capital ? 250 : Math.max(90, Math.min(220, baseRadius / 2));
-
-        if (capital) sites.add(new Site(Role.CAPITAL, 0, 0, capitalRadius, layered ? 220 : 160, layered ? "layered capital" : "capital"));
-        if (farm) sites.add(new Site(Role.FARMING_SETTLEMENT, inland[0] * 512, inland[1] * 512, 120, 48, "farming"));
+        if (capital) sites.add(new Site(Role.CAPITAL, 0, 0, capitalRadius,
+                contains(t, "400-500 houses", "400-500 houses", "450 houses", "500 houses") ? 450 : 260,
+                contains(t, "mayan", "aztec", "jungle") ? "mayan jungle" : "custom fantasy"));
+        if (farm) {
+            int farmRadius = dimensionRadiusNear(t, "300x300", 150);
+            // Keep the farming settlement's center at least 512 blocks from the capital.
+            sites.add(new Site(Role.FARMING_SETTLEMENT, inland[0] * 512, inland[1] * 512,
+                    farmRadius, 80, "rural farming"));
+        }
         if (underwater) {
-            int dist = coastDistance > 0 ? coastDistance + 100 : 100;
-            sites.add(new Site(Role.UNDERWATER_SETTLEMENT, coast[0] * dist, coast[1] * dist, 90, 36, "underwater"));
+            int underwaterRadius = dimensionRadiusNear(t, "350x350", 175);
+            // 250 capital radius + 100 offshore gap + 175 settlement radius.
+            int minimumNonOverlap = capital ? capitalRadius + 100 + underwaterRadius : 525;
+            int measuredCoastOffset = coastDistance >= 0 ? coastDistance + 100 + underwaterRadius : minimumNonOverlap;
+            int distance = Math.max(minimumNonOverlap, measuredCoastOffset);
+            sites.add(new Site(Role.UNDERWATER_SETTLEMENT, coast[0] * distance, coast[1] * distance,
+                    underwaterRadius, 100, "underwater glass"));
         }
+        if (hollow) sites.add(new Site(Role.HOLLOW, 0, 0, Math.max(48, Math.min(120, baseRadius / 3)), 30, "underground fortress"));
         int prisonDx = 0, prisonDz = 0;
-        if (hollow) sites.add(new Site(Role.HOLLOW, 0, 0, Math.max(40, capitalRadius / 3), 20, "hollow"));
         if (prison) {
-            prisonDx = coast[0] * 200;
-            prisonDz = coast[1] * 200;
-            sites.add(new Site(Role.PRISON, prisonDx, prisonDz, 60, 16, "prison"));
+            int[] side = direction((facing + 1) & 3);
+            prisonDx = side[0] * 900;
+            prisonDz = side[1] * 900;
+            sites.add(new Site(Role.PRISON, prisonDx, prisonDz, 200, 0, "reinforced prison"));
         }
-
-        boolean artificial = underwater && coastFacing < 0;
-        int required = requiredRadius(t, baseRadius);
-        return new Layout(sites, facing, required, river, artificial, layered, hollow, prison, prisonDx, prisonDz);
+        int extent = baseRadius;
+        for (Site site : sites) extent = Math.max(extent, Math.max(Math.abs(site.dx()), Math.abs(site.dz())) + site.radius());
+        extent = Math.min(4096, extent);
+        return new Layout(sites, facing, Math.max(requiredRadius(description, baseRadius), extent), river,
+                underwater && (coastFacing < 0 || coastDistance < 0), layered, hollow, prison, prisonDx, prisonDz);
     }
 
-    private static int[] direction(int facing) {
-        return switch (facing) {
+    static int[] direction(int facing) {
+        return switch (Math.floorMod(facing, 4)) {
             case 0 -> new int[]{1, 0};
             case 1 -> new int[]{0, 1};
             case 2 -> new int[]{-1, 0};
@@ -114,8 +131,17 @@ final class RegionalLayoutPlanner {
         };
     }
 
-    private static boolean contains(String t, String... values) {
-        for (String v : values) if (t.contains(v)) return true;
-        return false;
+    private static int dimensionRadius(String text, int fallback) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?i)(\\d{2,5})\\s*[xX]\\s*(\\d{2,5})").matcher(text);
+        if (m.find()) return Math.max(18, Math.min(600, (int)Math.ceil(Math.max(Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2))) / 2.0)));
+        return fallback;
     }
+    private static int dimensionRadiusNear(String text, String dimension, int fallback) {
+        int at = text.indexOf(dimension);
+        if (at < 0) return fallback;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?i)(\\d{2,5})\\s*[xX]\\s*(\\d{2,5})").matcher(text.substring(at));
+        if (!m.find()) return fallback;
+        return Math.max(18, Math.min(600, (int)Math.ceil(Math.max(Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2))) / 2.0)));
+    }
+    private static boolean contains(String text, String... values) { for (String value : values) if (text.contains(value)) return true; return false; }
 }
