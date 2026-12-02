@@ -1,14 +1,9 @@
 pluginManagement {
     repositories {
+        maven { url = 'https://maven.fabricmc.net/' }
         gradlePluginPortal()
-        maven { url = "https://maven.fabricmc.net/" }
-    }
-}
-dependencyResolutionManagement {
-    repositoriesMode.set(RepositoriesMode.PREFER_PROJECT)
-    repositories {
-        maven { url = "https://maven.fabricmc.net/" }
         mavenCentral()
     }
 }
-rootProject.name = "bluezeller-abt"
+
+rootProject.name = 'bluezeller-abt'
