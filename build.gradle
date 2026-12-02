@@ -28,6 +28,12 @@ ext {
     babtTargetFabricApi = fabricApiVersion
 }
 
+
+repositories {
+    maven { url = 'https://maven.fabricmc.net/' }
+    mavenCentral()
+}
+
 dependencies {
     minecraft "com.mojang:minecraft:${targetVersion}"
     mappings "net.fabricmc:yarn:${yarnVersion}:v2"
