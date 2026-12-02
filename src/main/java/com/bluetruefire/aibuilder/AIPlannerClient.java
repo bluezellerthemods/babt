@@ -76,18 +76,33 @@ final class AIPlannerClient {
         if (!configured()) return CompletableFuture.failedFuture(new IllegalStateException(
                 "Remote AI is selected but no API key is configured. For free local AI, set provider=ollama."));
         String prompt = """
-                Interpret the Minecraft building request into exactly one JSON object. Return JSON only.
-                Do not output Markdown. The Minecraft mod validates all blocks and performs all construction.
-                Preserve the user's intent; do not invent a civilization name. Scale and complexity must match the request.
-                Do not add an entire city when the user only requests one building.
-                Keys: radius(integer 18..4096), buildings(integer 4..1800), style(string), roads(boolean),
-                commercial(boolean), plaza(boolean), fortified(boolean), landmark(boolean), harbor(boolean),
-                mountain(boolean), underground(boolean), portal(boolean), decorations(boolean), landscaping(boolean),
-                largeArchitecture(boolean), flammableOnly(boolean), forbidEnd(boolean), preserveExisting(boolean), seed(integer).
-                radius is the approximate half-width of the planned build area. Prefer the explicit dimensions requested by the user.
-                Do not claim that a plan contains multiple distinct settlements unless they are actually laid out separately.
-                Only set preserveExisting true when explicitly requested. If no End blocks are allowed, set forbidEnd true.
-                If all construction materials must be flammable, set flammableOnly true.
+                You are BABT, an expert Minecraft architect specializing in large-scale civilizations, megastructures, and unstable-scale world builds.
+                Interpret the player request into exactly one JSON object. Return JSON only. No markdown, no explanation.
+
+                Scale rules (critical):
+                - Single structure (house, tower, bridge, shop) → small radius (18-60), few buildings (4-20), largeArchitecture only if castle/cathedral/palace.
+                - Village / town → radius 80-220, buildings 30-200.
+                - City / capital / megacity → radius 250-1200+, buildings 200-1200.
+                - Civilization / kingdom / empire / multi-settlement / regional → radius 800-4096, buildings 400-1800, roads=true, commercial=true, plaza=true, landmark=true.
+                - Prefer any explicit sizes the player wrote. Never invent a civilization name.
+
+                Style: always produce a rich, specific material/aesthetic string that drives the whole look.
+                Examples: "nordic spruce longhouse civilization", "gothic deepslate megacity", "coastal white limestone trade empire",
+                "mayan jungle stone capital", "desert sandstone palace kingdom", "modern concrete megastructure", "japanese timber pagoda city".
+
+                Feature flags:
+                - largeArchitecture=true for castles, fortresses, cathedrals, palaces, capitals, megastructures, layered cities.
+                - fortified=true for defensive / castle / citadel / wall requests.
+                - harbor=true for coastal / port / naval / trade-empire requests.
+                - mountain / underground / portal only when clearly requested.
+                - decorations + landscaping true unless player asked for minimal/simple/barren.
+                - preserveExisting / flammableOnly / forbidEnd only when player clearly asked.
+
+                Required keys (all must be present):
+                radius (integer 18..4096), buildings (integer 4..1800), style (string),
+                roads, commercial, plaza, fortified, landmark, harbor, mountain, underground, portal,
+                decorations, landscaping, largeArchitecture, flammableOnly, forbidEnd, preserveExisting (booleans),
+                seed (integer)
 
                 USER REQUEST:
                 """ + description;
@@ -97,12 +112,12 @@ final class AIPlannerClient {
                 .timeout(Duration.ofMinutes(3));
         if (isLocal()) {
             body = "{\"model\":" + json(model) + ",\"prompt\":" + json(prompt)
-                    + ",\"system\":" + json("You are BABT's Minecraft build planner. Output valid JSON only.")
+                    + ",\"system\":" + json("You are BABT, an expert Minecraft architect. Output only valid JSON matching the requested schema.")
                     + ",\"format\":\"json\",\"stream\":false}";
         } else {
             requestBuilder.header("Authorization", "Bearer " + apiKey);
             body = "{\"model\":" + json(model) + ",\"input\":[{\"role\":\"system\",\"content\":"
-                    + json("You are BABT's Minecraft build planner. Return valid JSON only.")
+                    + json("You are BABT, an expert Minecraft architect. Output only valid JSON matching the requested schema.")
                     + "},{\"role\":\"user\",\"content\":" + json(prompt) + "}]}";
         }
         HttpRequest request = requestBuilder.POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8)).build();
@@ -139,7 +154,8 @@ final class AIPlannerClient {
         if (!inferredStyle.equals("custom fantasy")) style = inferredStyle;
         boolean roads = bool(json, "roads", true), commercial = bool(json, "commercial", false), plaza = bool(json, "plaza", false);
         boolean fortified = bool(json, "fortified", false), landmark = bool(json, "landmark", false), harbor = bool(json, "harbor", false) || RegionalLayoutPlanner.needsWaterApproach(original);
-        boolean mountain = bool(json, "mountain", false), underground = bool(json, "underground", false) || original.toLowerCase(java.util.Locale.ROOT).matches(".*(underground|subterranean|cavern|hidden beneath|directly beneath).*"), portal = bool(json, "portal", false) || original.toLowerCase(java.util.Locale.ROOT).contains("portal");
+        boolean mountain = bool(json, "mountain", false), underground = bool(json, "underground", false) || original.toLowerCase(java.util.Locale.ROOT).matches(".*(underground|subterranean|cavern|hidden beneath|directly beneath).*");
+        boolean portal = bool(json, "portal", false) || original.toLowerCase(java.util.Locale.ROOT).contains("portal");
         boolean decorations = bool(json, "decorations", true), landscaping = bool(json, "landscaping", true), large = bool(json, "largeArchitecture", false);
         String originalLower = original.toLowerCase(java.util.Locale.ROOT);
         boolean flammable = bool(json, "flammableOnly", false) || originalLower.contains("flammable only") || originalLower.contains("all construction materials must be flammable");
