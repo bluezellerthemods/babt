@@ -1,33 +1,26 @@
-# BABT 0.9.24-max Release Notes
+# BABT 0.9.30-galore Release Notes
 
-## Critical fix
-ArchitecturePlanner was a 205-byte empty stub on GitHub. Restored full planner (~2500 lines) including:
-- Victorian palace + village generation
-- Style routing (Victorian, cottage, fortress, civic, sci-fi)
-- Civilization district layout hooks
-- Commercial size tiers
+## Upgrade focus
+Full ArchitecturePlanner with civilization, Victorian palace/village, civic buildings,
+industry yards, organic landscaping, and micro-detail systems layered onto the existing
+`/aibuilder plan` and `/aibuilder edit` pipeline. Brigadier commands remain unchanged.
 
-## Version
-- mod_version: 0.9.24-max
-- Minecraft: 1.21.11
-- Fabric Loader: 0.18.4+
-- Java: 21
+## Included systems
+- Victorian palace (wings, towers, terrace, flanking cottages)
+- Civilization district scaffolding + arterial roads + perimeter gates
+- Civic: courthouse, grand library, guildhall/bank, clock tower, school, post office
+- Industry: windmill, water tower, livestock yards, rail spur hooks
+- Landscaping: custom trees, boulders, foundation skirts, moss, hedges
+- Micro: market carts/stalls, street lamps, stoops, quoins, pediments, oriel bays
+- Regional roles: capital, farming, underwater, hollow, prison
+- Commercial size tiers in BuildProfile
 
-## How to build a sellable JAR
+## Build
 ```
 gradlew.bat clean build
 ```
-Output: build/libs/ (JAR name from build.gradle)
 
 ## Test prompts
-/aibuilder plan victorian palace with grand walls and a victorian village
-/aibuilder plan cottage village with market square
-/aibuilder plan stone fortress with towers
-
-## Professional checklist
-- [x] Version bump in gradle.properties
-- [x] Professional README
-- [ ] Full ArchitecturePlanner on main (required before public launch)
-- [ ] Successful local Gradle build
-- [ ] In-game smoke test of Victorian palace
-- [ ] Tag v0.9.24-max and GitHub Release with JAR
+- victorian palace with grand walls and a victorian village
+- civilization with library market and farms
+- cottage village with fountain plaza
