@@ -36,116 +36,69 @@ record BuildProfile(int radius, int buildings, String style, boolean roads, bool
         String t = description.toLowerCase(Locale.ROOT);
         int radius = parseFootprintRadius(t);
         if (radius == 0 && containsAny(t, "2500", "2,500", "2.5k x 2.5k", "2.5kx2.5k")) radius = 1250;
-        else if (radius == 0 && containsAny(t, "massive", "enormous", "huge", "giant", "capital", "megacity")) radius = 220 + wordCount(t) * 2;
-        else if (radius == 0 && containsAny(t, "large", "major", "great")) radius = 150;
+        else if (radius == 0 && containsAny(t, "civilization", "civilisation", "kingdom", "empire", "megacity", "mega city")) radius = 900 + wordCount(t) * 3;
+        else if (radius == 0 && containsAny(t, "massive", "enormous", "huge", "giant", "capital", "unstable", "extreme")) radius = 280 + wordCount(t) * 3;
+        else if (radius == 0 && containsAny(t, "large", "major", "great", "city")) radius = 180;
         else if (radius == 0 && containsAny(t, "small", "tiny", "village", "hamlet")) radius = 45;
         else if (radius == 0) radius = 90;
+        if (containsAny(t, "small starter", "15x15", "starter pack")) radius = Math.max(radius, 15);
+        if (containsAny(t, "medium hub", "35x35")) radius = Math.max(radius, 35);
+        if (containsAny(t, "large spawn", "75x75")) radius = Math.max(radius, 75);
+        if (containsAny(t, "mega kingdom", "150x150")) radius = Math.max(radius, 150);
+        if (containsAny(t, "spawn", "hub", "server spawn")) radius = Math.max(radius, 48);
         radius = Math.max(18, Math.min(4096, radius));
         radius = RegionalLayoutPlanner.requiredRadius(t, radius);
 
-        int buildings = containsAny(t, "thousands", "dense", "densely populated") ? 700 :
-                containsAny(t, "massive", "enormous", "huge", "capital") ? 260 :
+        int buildings = containsAny(t, "thousands", "dense", "densely populated") ? 900 :
+                containsAny(t, "civilization", "civilisation", "kingdom", "empire", "megacity") ? 450 :
+                containsAny(t, "massive", "enormous", "huge", "capital", "unstable") ? 320 :
+                containsAny(t, "city", "large") ? 160 :
                 containsAny(t, "village", "small", "tiny") ? 24 : 80;
         if (t.matches(".*\\b\\d{2,4}\\s+(houses|homes|buildings).*")) buildings = Math.min(1800, extractCount(t, buildings, "houses|homes|buildings"));
 
+        if (containsAny(t, "victorian") && containsAny(t, "village")) buildings = Math.max(buildings, 40);
+        if (containsAny(t, "palace") && containsAny(t, "village")) buildings = Math.max(buildings, 36);
         String style = firstStyle(t);
         boolean harbor = RegionalLayoutPlanner.needsWaterApproach(t);
         boolean fortified = containsAny(t, "fortress", "fortified", "castle", "citadel", "walled", "defensive", "stronghold");
         boolean mountain = containsAny(t, "mountain", "cliff", "highland", "mountaintop");
         boolean underground = containsAny(t, "underground", "subterranean", "cavern", "deep below", "mine", "hidden beneath");
         boolean portal = containsAny(t, "nether portal", "portal");
-        boolean commercial = containsAny(t, "market", "trade", "trading", "shops", "commerce", "merchant", "economy", "bazaar");
+        boolean commercial = containsAny(t, "market", "trade", "trading", "shops", "commerce", "merchant", "economy", "bazaar", "spawn", "hub", "civilization", "civilisation", "kingdom", "empire");
         boolean roads = !containsAny(t, "no roads", "isolated structures") && (containsAny(t, "roads", "streets", "avenues", "paths", "city", "town", "village", "capital") || buildings > 30);
         boolean plaza = containsAny(t, "plaza", "square", "courtyard", "forum", "marketplace", "town center") || commercial;
-        boolean landmark = containsAny(t, "landmark", "monument", "tower", "cathedral", "temple", "keep", "palace", "capital");
+        boolean landmark = containsAny(t, "landmark", "monument", "tower", "cathedral", "temple", "keep", "palace", "capital", "victorian", "manor");
         boolean decorations = !containsAny(t, "minimal detail", "simple", "basic");
         boolean landscaping = !containsAny(t, "barren", "industrial only", "no landscaping");
-        boolean largeArchitecture = containsAny(t, "grand", "massive", "enormous", "monumental", "luxurious", "fortress", "castle");
+        boolean largeArchitecture = containsAny(t, "grand", "massive", "enormous", "monumental", "luxurious", "fortress", "castle", "palace", "victorian", "civilization", "kingdom");
         boolean flammableOnly = containsAny(t, "flammable only", "only flammable", "all construction materials must be flammable");
         boolean forbidEnd = containsAny(t, "no end blocks", "no end materials", "overworld and nether only", "no end");
         boolean preserveExisting = containsAny(t, "preserve existing", "build onto", "extend the existing", "do not destroy existing", "keep existing builds");
-
-        // --- Smart assumptions: fill in what a non-builder left unsaid ---
-        boolean settlement = containsAny(t, "village", "hamlet", "town", "city", "settlement", "civilization", "civilisation", "kingdom", "empire");
-        boolean single = isSingleStructureRequest(description);
-
-        // Settlements get living-town defaults unless the player forbade them.
-        if (settlement) {
-            roads = roads || !containsAny(t, "no roads");
-            decorations = decorations || !containsAny(t, "minimal detail", "simple", "basic");
-            landscaping = landscaping || !containsAny(t, "barren", "no landscaping");
-            if (containsAny(t, "village", "hamlet", "town") && !containsAny(t, "no plaza", "no square")) plaza = true;
-            if (containsAny(t, "city", "capital") && !commercial) commercial = true;
-            if (containsAny(t, "city", "capital", "town") && !landmark) landmark = true;
-        }
-        // Castles / forts always read as defended landmarks.
-        if (containsAny(t, "castle", "fortress", "keep", "citadel", "stronghold")) {
-            fortified = true;
-            landmark = true;
-            largeArchitecture = true;
-            if (radius < 40 && parseFootprintRadius(t) == 0) radius = Math.max(radius, 48);
-        }
-        // Cottages / houses: cozy defaults.
-        if (containsAny(t, "cottage", "farmhouse", "cabin", "house") && single) {
-            decorations = true;
-            landscaping = true;
-            if (parseFootprintRadius(t) == 0) radius = Math.min(radius, 28);
-            buildings = 1;
-        }
-        // Farms imply fields + a few work buildings.
-        if (containsAny(t, "farm", "farming", "barn", "wheat", "crop")) {
-            landscaping = true;
-            if (!single) buildings = Math.max(buildings, 12);
-        }
-        // Ports / coast without explicit "no harbor".
-        if (containsAny(t, "coast", "coastal", "beach", "seaside", "port", "dock", "harbour", "harbor") && !containsAny(t, "no harbor", "no harbour", "inland only")) {
-            harbor = true;
-        }
-        // Churches / temples become landmarks.
-        if (containsAny(t, "church", "cathedral", "temple", "chapel", "mosque", "shrine")) {
-            landmark = true;
-            decorations = true;
-        }
-        // Default style when the player only named a structure type.
-        if ("custom fantasy".equals(style)) {
-            if (containsAny(t, "castle", "fortress", "keep", "knight", "kingdom")) style = "medieval european";
-            else if (containsAny(t, "lighthouse", "coast", "coastal", "port", "dock", "harbor", "harbour", "beach")) style = "coastal light";
-            else if (containsAny(t, "pyramid", "jungle", "temple")) style = "mayan jungle";
-            else if (containsAny(t, "longhouse", "viking", "nordic")) style = "nordic";
-            else if (containsAny(t, "sand", "desert", "oasis")) style = "desert sandstone";
-            else if (containsAny(t, "cottage", "farm", "village", "hamlet", "town", "barn")) style = "medieval european";
-            else if (containsAny(t, "factory", "warehouse", "industrial", "steam")) style = "industrial";
-            else if (settlement) style = "medieval european"; // safe, readable default for vague towns
-        }
-        // Single named structures should not explode into a 80-house city.
-        if (single) {
-            buildings = 1;
-            roads = containsAny(t, "roads", "streets", "path");
-            commercial = false;
-            if (parseFootprintRadius(t) == 0 && radius > 60) radius = Math.min(radius, 56);
-        }
-
         return new BuildProfile(radius, buildings, style, roads, commercial, plaza, fortified, landmark,
-                harbor, mountain, underground, portal, decorations, landscaping, largeArchitecture, flammableOnly, forbidEnd, preserveExisting, t.hashCode());
+                harbor, mountain, underground, portal, decorations, landscaping, largeArchitecture, flammableOnly, forbidEnd, preserveExisting, description.hashCode());
     }
 
     private static String firstStyle(String t) {
-        if (containsAny(t, "white walls", "blue-gray roofs", "blue grey roofs", "coastal trade city", "light coastal")) return "coastal light";
-        if (containsAny(t, "black and gray", "black and grey", "purple accents", "blackstone", "deepslate exterior", "black gray purple")) return "gothic dark fantasy";
-        if (containsAny(t, "mayan", "maya", "aztec", "jungle")) return "mayan jungle";
-        if (containsAny(t, "nordic", "viking", "scandinavian")) return "nordic";
-        if (containsAny(t, "gothic", "dark fantasy", "gothic fantasy")) return "gothic dark fantasy";
-        if (containsAny(t, "desert", "arab", "middle eastern", "sandstone")) return "desert sandstone";
-        if (containsAny(t, "roman", "imperial")) return "roman imperial";
-        if (containsAny(t, "renaissance", "venetian")) return "renaissance";
-        if (containsAny(t, "medieval", "medieval european", "feudal")) return "medieval european";
-        if (containsAny(t, "industrial", "steampunk")) return "industrial";
-        if (containsAny(t, "japanese", "asian", "pagoda", "torii")) return "custom fantasy";
-        if (containsAny(t, "modern", "contemporary")) return "industrial";
+        if (containsAny(t, "victorian", "palace", "manor", "chateau", "mansion", "estate", "villa")) return "victorian palace";
+        if (containsAny(t, "white walls", "blue-gray roofs", "blue grey roofs", "coastal trade city", "light coastal", "harbor town", "harbour town", "seaside", "port town")) return "coastal light";
+        if (containsAny(t, "black and gray", "black and grey", "purple accents", "blackstone", "deepslate exterior", "black gray purple", "gothic", "dark fantasy", "gothic fantasy", "dwarven", "dwarf", "necropolis", "undead")) return "gothic dark fantasy";
+        if (containsAny(t, "mayan", "maya", "aztec", "jungle", "pyramid", "temple complex")) return "mayan jungle";
+        if (containsAny(t, "nordic", "viking", "scandinavian", "longhouse", "fjord")) return "nordic";
+        if (containsAny(t, "desert", "arab", "middle eastern", "sandstone", "oasis", "souk")) return "desert sandstone";
+        if (containsAny(t, "roman", "imperial", "colosseum", "forum", "greek", "hellenic", "parthenon")) return "roman imperial";
+        if (containsAny(t, "renaissance", "venetian", "baroque", "rococo")) return "renaissance";
+        if (containsAny(t, "medieval", "medieval european", "feudal", "castle", "fortress", "keep", "citadel", "stronghold", "knight")) return "medieval european";
+        if (containsAny(t, "steampunk", "brass", "clockwork", "airship")) return "steampunk industrial";
+        if (containsAny(t, "industrial", "factory", "warehouse", "foundry")) return "industrial";
+        if (containsAny(t, "sci-fi", "scifi", "futuristic", "cyber", "space age", "modern", "contemporary")) return "industrial";
+        if (containsAny(t, "japanese", "pagoda", "torii", "cherry", "zen", "samurai", "shinto", "chinese", "east asian")) return "japanese timber";
+        if (containsAny(t, "rustic", "cottagecore", "cottage", "farmhouse", "cabin", "homestead")) return "medieval european";
+        if (containsAny(t, "elven", "elf", "fairy", "enchanted", "wizard", "mage", "arcane", "observatory", "academy")) return "custom fantasy";
+        if (containsAny(t, "civilization", "civilisation", "kingdom", "empire", "capital", "megacity")) return "medieval european";
+        if (containsAny(t, "village", "hamlet", "town")) return "medieval european";
         return "custom fantasy";
     }
 
-    /** Detect a request for one primary structure, not a settlement or regional build. */
     static boolean isSingleStructureRequest(String description) {
         String t = description.toLowerCase(Locale.ROOT);
         if (containsAny(t, "city", "town", "village", "hamlet", "settlement", "civilization", "civilisation",
@@ -153,9 +106,9 @@ record BuildProfile(int radius, int buildings, String style, boolean roads, bool
                 "multiple buildings", "several buildings", "regional", "underwater city",
                 "farming settlement", "buildings across", "with a village", "with a town")) return false;
         return containsAny(t, "castle", "fortress", "keep", "tower", "watchtower", "lighthouse", "cathedral",
-                "temple", "palace", "house", "cottage", "farmhouse", "barn", "windmill", "bridge", "gatehouse",
+                "temple", "palace", "victorian", "manor", "chateau", "house", "cottage", "farmhouse", "barn", "windmill", "bridge", "gatehouse",
                 "monument", "statue", "warehouse", "armory", "armoury", "jail", "church", "library", "blacksmith",
-                "inn", "tavern", "stable", "workshop", "observatory", "arena", "barracks", "prison", "correctional facility");
+                "inn", "tavern", "stable", "workshop", "observatory", "arena", "barracks", "prison");
     }
 
     static int parseFootprintRadius(String t) {
@@ -166,16 +119,6 @@ record BuildProfile(int radius, int buildings, String style, boolean roads, bool
                 int depth = Integer.parseInt(m.group(2).replace(",", ""));
                 return (int)Math.ceil(Math.max(width, depth) / 2.0);
             } catch (NumberFormatException ignored) { return 0; }
-        }
-        java.util.regex.Matcher shorthand = java.util.regex.Pattern.compile("(?i)(?<!\\d)(\\d+(?:\\.\\d+)?)\\s*k\\s*[xX]\\s*(\\d+(?:\\.\\d+)?)\\s*k(?!\\w)").matcher(t);
-        if (shorthand.find()) {
-            try { return (int)Math.ceil(Math.max(Double.parseDouble(shorthand.group(1)), Double.parseDouble(shorthand.group(2))) * 500.0); }
-            catch (NumberFormatException ignored) { return 0; }
-        }
-        java.util.regex.Matcher oneShorthand = java.util.regex.Pattern.compile("(?i)(?<!\\d)(\\d+(?:\\.\\d+)?)\\s*k\\s*[xX]\\s*(\\d{2,6})(?!\\d)").matcher(t);
-        if (oneShorthand.find()) {
-            try { return (int)Math.ceil(Math.max(Double.parseDouble(oneShorthand.group(1)) * 1000.0, Double.parseDouble(oneShorthand.group(2))) / 2.0); }
-            catch (NumberFormatException ignored) { return 0; }
         }
         return 0;
     }
