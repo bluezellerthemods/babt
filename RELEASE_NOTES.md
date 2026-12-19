@@ -1,26 +1,11 @@
-# BABT 0.9.30-galore Release Notes
+# 0.9.31-perfect
 
-## Upgrade focus
-Full ArchitecturePlanner with civilization, Victorian palace/village, civic buildings,
-industry yards, organic landscaping, and micro-detail systems layered onto the existing
-`/aibuilder plan` and `/aibuilder edit` pipeline. Brigadier commands remain unchanged.
+Based on BABT-0.9.23-MAX (full ArchitecturePlanner craft systems) plus:
 
-## Included systems
-- Victorian palace (wings, towers, terrace, flanking cottages)
-- Civilization district scaffolding + arterial roads + perimeter gates
-- Civic: courthouse, grand library, guildhall/bank, clock tower, school, post office
-- Industry: windmill, water tower, livestock yards, rail spur hooks
-- Landscaping: custom trees, boulders, foundation skirts, moss, hedges
-- Micro: market carts/stalls, street lamps, stoops, quoins, pediments, oriel bays
-- Regional roles: capital, farming, underwater, hollow, prison
-- Commercial size tiers in BuildProfile
+- Complete style keyword map in BuildProfile.firstStyle
+- Victorian/palace/manor landmark routing with multi-wing palace + village
+- Victorian brick palette
+- Style-forced landmark detailing for named architectural styles
+- Same micro-detail path on every house lot (not style-gated)
 
-## Build
-```
-gradlew.bat clean build
-```
-
-## Test prompts
-- victorian palace with grand walls and a victorian village
-- civilization with library market and farms
-- cottage village with fountain plaza
+Commands unchanged. Target MC 1.21.11 Fabric.
